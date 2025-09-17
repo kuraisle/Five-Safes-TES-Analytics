@@ -1,34 +1,42 @@
+from sqlalchemy import select
+
+from omop.tables import Measurement
+
+
 ## This is a sample query to get some measurement data to do some analysis on, for a given concept id
-usr_qry = """WITH user_query AS (
-  SELECT value_as_number FROM public.measurement 
-  WHERE measurement_concept_id = 3037532
-  AND value_as_number IS NOT NULL
-)"""
+usr_qry = (
+    select(Measurement.c.value_as_number)
+    .where(Measurement.c.concept_id == 3037532)
+    .where(Measurement.c.value_as_number != None)
+    .cte("user_query")
+)
 
 # This is a sample query to get some paired data to do some analysis on, for a given concept id
 
-usr_qry_2 = """WITH x_values AS (
-  SELECT person_id, measurement_date, value_as_number AS x
-  FROM public.measurement
-  WHERE measurement_concept_id = 3037532
-    AND value_as_number IS NOT NULL
-),
-y_values AS (
-  SELECT person_id, measurement_date, value_as_number AS y
-  FROM public.measurement
-  WHERE measurement_concept_id = 3025315
-    AND value_as_number IS NOT NULL
-),
-paired_data AS (
-  SELECT
-    x.x,
-    y.y
-  FROM x_values x
-  INNER JOIN y_values y
-    ON x.person_id = y.person_id
-    AND x.measurement_date = y.measurement_date
+x_values = (
+    select(Measurement.c.person_id, Measurement.c.measurement_date, Measurement.c.value_as_number.label('x'))
+    .where(Measurement.c.measurement_concept_id == 3037532)
+    .where(Measurement.c.value_as_number != None)
+    .cte("x_values")
 )
-"""
+
+y_values = (
+    select(Measurement.c.person_id, Measurement.c.measurement_date, Measurement.c.value_as_number.label('y'))
+    .where(Measurement.c.measurement_concept_id == 3025315)
+    .where(Measurement.c.value_as_number != None)
+    .cte("y_values")
+)
+
+paired_data = (
+    select(x_values.c.x, y_values.c.y)
+    .select_from(
+        x_values.join(
+            y_values,
+            (x_values.c.person_id == y_values.c.person_id) &
+            (x_values.c.measurement_date == y_values.c.measurement_date)
+        )
+    ).cte("paired_data")
+)
 
 ## This is a sample query to get some data for a contingency table
 contingency_qry = """SELECT 
